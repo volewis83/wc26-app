@@ -127,6 +127,20 @@
       </div>
 
       <div class="panel">
+        <h2>📈 Tournament Stats</h2>
+        <div id="stats-ui" style="max-height: 400px; overflow-y: auto; padding-right: 0.5rem; display: flex; flex-direction: column; gap: 0.5rem;">
+          <em style="font-size:0.9rem; color:var(--text-muted)">Click Sync Live APIs to load...</em>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>🔮 Knockout Scenarios</h2>
+        <div id="scenarios-ui" style="max-height: 400px; overflow-y: auto; padding-right: 0.5rem; display: flex; flex-direction: column; gap: 0.5rem; font-size: 0.85rem;">
+          <em style="font-size:0.9rem; color:var(--text-muted)">Select a winner in the bracket to see potential paths...</em>
+        </div>
+      </div>
+
+      <div class="panel">
         <h2>📅 Group Matches</h2>
         <div id="group-matches-ui" style="max-height: 400px; overflow-y: auto; padding-right: 0.5rem; display: flex; flex-direction: column; gap: 0.5rem;">
           <em style="font-size:0.9rem; color:var(--text-muted)">Click Sync Live APIs to load...</em>
@@ -217,6 +231,37 @@
       container.innerHTML = html;
     }
 
+    // Scenarios Logic
+    function renderScenarios() {
+      const container = document.getElementById('scenarios-ui');
+      let html = '';
+      
+      // Let's find teams that have advanced to the SF or F based on current bracket state
+      let teamsInSemis = [matches[101].t1, matches[101].t2, matches[102].t1, matches[102].t2].filter(t => t);
+      
+      if (teamsInSemis.length === 0) {
+        container.innerHTML = '<em style="color:var(--text-muted)">Select winners in the QF to see paths to the final.</em>';
+        return;
+      }
+
+      html += `<strong>Path to the Final:</strong><ul style="padding-left:1.5rem; margin-top:0.5rem; color:var(--text-muted)">`;
+      if (matches[101].t1) html += `<li>If <strong>${matches[101].t1}</strong> wins SF 101, they advance to the Final.</li>`;
+      if (matches[101].t2) html += `<li>If <strong>${matches[101].t2}</strong> wins SF 101, they advance to the Final.</li>`;
+      if (matches[102].t1) html += `<li>If <strong>${matches[102].t1}</strong> wins SF 102, they face the SF 101 winner.</li>`;
+      if (matches[102].t2) html += `<li>If <strong>${matches[102].t2}</strong> wins SF 102, they face the SF 101 winner.</li>`;
+      html += `</ul>`;
+
+      let potentialFinalists = [];
+      if (matches[104].t1) potentialFinalists.push(matches[104].t1);
+      if (matches[104].t2) potentialFinalists.push(matches[104].t2);
+      
+      if (potentialFinalists.length > 0) {
+          html += `<div style="margin-top: 1rem; color: var(--winner-text); font-weight: bold;">🏆 Potential Champion: ${potentialFinalists.join(" or ")}</div>`;
+      }
+
+      container.innerHTML = html;
+    }
+
     // Bracket Logic
     function cascade() {
       for (let i = 89; i <= 104; i++) { matches[i].t1 = null; matches[i].t2 = null; }
@@ -239,6 +284,8 @@
       }
       if (!matches[103].t1 || !matches[103].t2) state[103] = 0;
       if (!matches[104].t1 || !matches[104].t2) state[104] = 0;
+      
+      renderScenarios();
     }
 
     function setWinner(id, tNum) {
@@ -320,7 +367,7 @@
 
     async function syncLive() {
       try {
-        const res = await fetch('/api/sync', { method: 'POST' });
+        const res = await fetch('/api/sync');
         const data = await res.json();
         
         if (data.status === 'success') {
@@ -409,6 +456,25 @@
               </div>`;
           });
           gmContainer.innerHTML = gmHtml || '<em>No matches found.</em>';
+
+          // 5. Render Tournament Stats
+          const statsContainer = document.getElementById('stats-ui');
+          if (data.tournament_stats) {
+            let sHtml = '<div><strong>⚽ Top Goalscorers</strong><ul>';
+            data.tournament_stats.top_scorers.forEach(s => {
+                sHtml += `<li style="font-size:0.85rem; display:flex; justify-content:space-between"><span>${s.name}</span><span>${s.goals}</span></li>`;
+            });
+            sHtml += '</ul></div><div style="margin-top:0.5rem"><strong>🛡️ Most Clean Sheets</strong><ul>';
+            data.tournament_stats.clean_sheets.forEach(c => {
+                sHtml += `<li style="font-size:0.85rem; display:flex; justify-content:space-between"><span>${c.team}</span><span>${c.count}</span></li>`;
+            });
+            sHtml += '</ul></div><div style="margin-top:0.5rem"><strong>🟨/🟥 Most Cards</strong><ul>';
+            data.tournament_stats.cards.forEach(c => {
+                sHtml += `<li style="font-size:0.85rem; display:flex; justify-content:space-between"><span>${c.name}</span><span><span style="color:#eab308">🟨 ${c.yellow}</span> <span style="color:#ef4444">🟥 ${c.red}</span></span></li>`;
+            });
+            sHtml += '</ul></div>';
+            statsContainer.innerHTML = sHtml;
+          }
           
           const toast = document.getElementById('toast');
           toast.innerText = "Bracket auto-populated with live standings!";
@@ -429,6 +495,12 @@
     cascade();
     renderBracket();
     fetchLeaderboard();
+    
+    // Auto-poll for live updates every 30 seconds
+    setInterval(() => {
+        syncLive();
+        fetchLeaderboard();
+    }, 30000);
   </script>
 </body>
 </html>
